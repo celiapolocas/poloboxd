@@ -21,6 +21,12 @@
 const SWIPES_SHEET = 'Swipes';
 const WATCHLIST_SHEET = 'Watchlist';
 
+// Pega aquí tu API key de console.anthropic.com (Settings → API Keys).
+// Esto es distinto de tu cuenta de claude.ai — es la consola de developers,
+// y las llamadas desde aquí sí tienen coste (céntimos por pregunta, muy poco
+// para uso personal, pero coste real igualmente).
+const ANTHROPIC_KEY = 'PEGA_AQUI_TU_API_KEY_DE_ANTHROPIC';
+
 function setup(){
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   if(!ss.getSheetByName(SWIPES_SHEET)){
@@ -69,7 +75,31 @@ function doPost(e){
     if(rows.length) sheet.getRange(2,1,rows.length,2).setValues(rows);
     return jsonOut({ok:true, count: rows.length});
   }
+  if(body.type === 'interview'){
+    return callAnthropic(body.system, body.messages);
+  }
   return jsonOut({error:'tipo no reconocido'});
+}
+
+function callAnthropic(system, messages){
+  const payload = {
+    model: 'claude-sonnet-4-6',
+    max_tokens: 700,
+    system: system,
+    messages: messages
+  };
+  const options = {
+    method: 'post',
+    contentType: 'application/json',
+    headers: {
+      'x-api-key': ANTHROPIC_KEY,
+      'anthropic-version': '2023-06-01'
+    },
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  };
+  const res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', options);
+  return ContentService.createTextOutput(res.getContentText()).setMimeType(ContentService.MimeType.JSON);
 }
 
 function upsertSwipe(sheet, entry){

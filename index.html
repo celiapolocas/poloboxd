@@ -25,16 +25,14 @@
 <div id="app" class="hidden">
   <header>
     <div class="logo">poloboxd</div>
-    <div class="header-actions">
-      <button id="importBtn" class="ghost-btn hidden">importar Letterboxd</button>
-      <a id="letterboxdLink" class="ghost-btn" href="https://letterboxd.com/celiapolocas/" target="_blank" rel="noopener">Letterboxd ↗</a>
-    </div>
+    <button id="importBtn" class="ghost-btn hidden">importar Letterboxd</button>
   </header>
 
   <nav id="tabs">
     <button class="tab-btn active" data-tab="descubrir">Descubrir</button>
     <button class="tab-btn" data-tab="hoy">Hoy</button>
     <button class="tab-btn" data-tab="pendientes">Pendientes</button>
+    <button class="tab-btn" data-tab="perfil">Perfil</button>
   </nav>
 
   <div class="type-filter" id="typeFilterDescubrir">
@@ -48,9 +46,9 @@
     <div class="stack" id="stack"></div>
 
     <div class="actions-v2" id="actionsMain">
-      <button class="act-wide act-seen" id="btnSeen">He visto ésta</button>
-      <button class="act-wide act-pending" id="btnPending">＋ Pendientes</button>
-      <button class="act-wide act-notint" id="btnNotInterested">No me interesa</button>
+      <button class="act-wide act-seen" id="btnSeen"><span class="act-icon">👁</span>He visto ésta</button>
+      <button class="act-wide act-pending" id="btnPending"><span class="act-icon">🔖</span>Pendientes</button>
+      <button class="act-wide act-notint" id="btnNotInterested"><span class="act-icon">🚫</span>No me interesa</button>
     </div>
 
     <div class="rating-row hidden" id="ratingRow">
@@ -62,16 +60,37 @@
     </div>
   </main>
 
-  <!-- HOY: entrevistador conversacional -->
+  <!-- HOY: chips fijos, sin coste -->
   <main id="tab-hoy" class="tab-panel">
-    <div id="chatFlow">
-      <div id="chatLog"></div>
-      <div class="chip-group" id="chatChips"></div>
-      <input id="chatInput" type="text" placeholder="Responde o matiza con tus palabras...">
-      <button id="chatSend">Enviar</button>
+    <div id="moodFlow">
+      <h2>¿Qué te apetece hoy?</h2>
+      <p class="lede">Elige lo que encaje, tantas como quieras.</p>
+
+      <div class="chip-group" id="moodChips">
+        <button class="chip" data-mood="ligera">Ligera</button>
+        <button class="chip" data-mood="intensa">Intensa</button>
+        <button class="chip" data-mood="reflexiva">Reflexiva</button>
+        <button class="chip" data-mood="tension">Con tensión</button>
+        <button class="chip" data-mood="romantica">Romántica</button>
+        <button class="chip" data-mood="nostalgica">Nostálgica</button>
+      </div>
+
+      <label class="field-label">Época</label>
+      <div class="chip-group" id="eraChips">
+        <button class="chip" data-era="reciente">Reciente</button>
+        <button class="chip" data-era="2010s">2010s</button>
+        <button class="chip" data-era="2000s">2000s</button>
+        <button class="chip" data-era="90s">90s</button>
+        <button class="chip" data-era="clasica">Clásica</button>
+      </div>
+
+      <label class="field-label">Algo específico <span class="hint">(opcional: "sobre un juicio", "viajes en el tiempo"...)</span></label>
+      <input id="keywordInput" type="text" placeholder="Ej: un juicio, una boda que sale mal...">
+
+      <button id="findRec">Buscar recomendación</button>
     </div>
+
     <div id="recResult" class="hidden"></div>
-    <button id="chatRestart" class="ghost-btn hidden" style="margin:14px auto 24px; display:block;">empezar de nuevo</button>
   </main>
 
   <!-- PENDIENTES -->
@@ -82,6 +101,11 @@
       <button class="type-chip" data-type="tv">Series</button>
     </div>
     <div id="watchlistGrid" class="grid"></div>
+  </main>
+
+  <!-- PERFIL -->
+  <main id="tab-perfil" class="tab-panel">
+    <div id="profileBody"></div>
   </main>
 </div>
 

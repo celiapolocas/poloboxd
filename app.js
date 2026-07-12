@@ -96,6 +96,7 @@ async function startApp(){
   setupActionBar();
   setupChatFlow();
   setupWatchlistTab();
+  renderProfile();
   setupModal();
 }
 
@@ -108,6 +109,7 @@ function setupTabs(){
       el('tab-' + btn.dataset.tab).classList.add('active');
       el('typeFilterDescubrir').classList.toggle('hidden', btn.dataset.tab !== 'descubrir');
       if(btn.dataset.tab === 'pendientes') setupWatchlistTab();
+      if(btn.dataset.tab === 'perfil') renderProfile();
     });
   });
 }
@@ -231,15 +233,13 @@ function renderCard(){
   const card = document.createElement('div');
   card.className = 'card';
   const genres = genreNames(item);
+  const tagPills = [...genres, item.media_type==='tv' ? 'Serie' : 'Película'].map(g=>`<span class="tag-pill">${g}</span>`).join('');
   card.innerHTML = `
     <div class="poster" style="background-image:url('${item.poster_path ? IMG_BASE+item.poster_path : ''}')"></div>
     <div class="info">
       <h2>${item.title}</h2>
-      <div class="meta">
-        <span>${item.year || '—'}</span>
-        ${genres.length ? `<span>${genres.join(', ')}</span>` : ''}
-        <span class="type-badge">${item.media_type==='tv' ? 'Serie' : 'Película'}</span>
-      </div>
+      <div class="meta"><span>${item.year || '—'}</span></div>
+      <div class="tag-row">${tagPills}</div>
       <div class="overview">${item.overview || 'Sin sinopsis disponible.'}</div>
     </div>`;
   stack.appendChild(card);
@@ -361,9 +361,9 @@ async function openDetail(item){
         ${providersHtml}
 
         <div class="actions-v2" id="modalActionsMain">
-          <button class="act-wide act-seen" id="modalBtnSeen">He visto ésta</button>
-          <button class="act-wide act-pending" id="modalBtnPending">＋ Pendientes</button>
-          <button class="act-wide act-notint" id="modalBtnNotInterested">No me interesa</button>
+          <button class="act-wide act-seen" id="modalBtnSeen"><span class="act-icon">👁</span>He visto ésta</button>
+          <button class="act-wide act-pending" id="modalBtnPending"><span class="act-icon">🔖</span>Pendientes</button>
+          <button class="act-wide act-notint" id="modalBtnNotInterested"><span class="act-icon">🚫</span>No me interesa</button>
         </div>
         <div class="rating-row hidden" id="modalRatingRow">
           <button class="rate-btn rate-awful" data-rating="1"><span class="rate-icon">⊘</span>Awful</button>
@@ -410,130 +410,67 @@ async function openDetail(item){
 
 function refreshCurrentTab(){
   if(document.getElementById('tab-pendientes').classList.contains('active')) setupWatchlistTab();
+  if(document.getElementById('tab-perfil').classList.contains('active')) renderProfile();
   if(document.getElementById('tab-descubrir').classList.contains('active')){
     // si el item actual de la cola cambió de estado, sáltalo
     if(queue[currentIndex] && seenKeys.has(itemKey(queue[currentIndex]))) advanceCard();
   }
 }
 
-// ---------- HOY: entrevistador conversacional ----------
-let chatHistory = [];
-let chatRound = 0;
-const MAX_ROUNDS = 3;
-
-function buildProfileSummary(){
-  const liked = allSwipeEntries.filter(e => e.action==='like').slice(-25).map(e=>e.title);
-  const disliked = allSwipeEntries.filter(e => e.action==='dislike').slice(-15).map(e=>e.title);
-  return `Películas que le han gustado: ${liked.join(', ') || 'sin datos aún'}.
-Películas que NO le han gustado: ${disliked.join(', ') || 'sin datos aún'}.`;
-}
+// ---------- HOY: recomendación por chips fijos (gratis, sin API de Anthropic) ----------
+const MOOD_GENRES = {
+  ligera: [35, 10751, 16],
+  intensa: [53, 80, 10752],
+  reflexiva: [18, 99],
+  tension: [53, 9648, 27],
+  romantica: [10749],
+  nostalgica: [18]
+};
+const ERA_RANGES = {
+  reciente: ['2023-01-01', '2026-12-31'],
+  '2010s': ['2010-01-01', '2019-12-31'],
+  '2000s': ['2000-01-01', '2009-12-31'],
+  '90s': ['1990-01-01', '1999-12-31'],
+  clasica: ['1920-01-01', '1989-12-31']
+};
+let selectedMoods = new Set();
+let selectedEra = null;
 
 function setupChatFlow(){
-  el('chatSend').addEventListener('click', () => sendChatAnswer(el('chatInput').value.trim()));
-  el('chatInput').addEventListener('keydown', e => { if(e.key==='Enter') sendChatAnswer(el('chatInput').value.trim()); });
-  el('chatRestart').addEventListener('click', restartChat);
-  startChat();
+  document.querySelectorAll('#moodChips .chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      chip.classList.toggle('selected');
+      const m = chip.dataset.mood;
+      selectedMoods.has(m) ? selectedMoods.delete(m) : selectedMoods.add(m);
+    });
+  });
+  document.querySelectorAll('#eraChips .chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('#eraChips .chip').forEach(c=>c.classList.remove('selected'));
+      if(selectedEra === chip.dataset.era){ selectedEra = null; }
+      else { chip.classList.add('selected'); selectedEra = chip.dataset.era; }
+    });
+  });
+  el('findRec').addEventListener('click', findRecommendation);
 }
-function restartChat(){
-  chatHistory = []; chatRound = 0;
-  el('chatLog').innerHTML = '';
+
+async function findRecommendation(){
+  el('findRec').disabled = true;
+  el('findRec').textContent = 'Buscando...';
   el('recResult').classList.add('hidden');
-  el('chatRestart').classList.add('hidden');
-  el('chatInput').classList.remove('hidden');
-  el('chatSend').classList.remove('hidden');
-  startChat();
-}
-async function startChat(){
-  appendMsg('claude', 'Pensando en qué preguntarte...', true);
-  const step = await callInterviewer();
-  el('chatLog').lastChild.remove();
-  handleStep(step);
-}
-function appendMsg(who, text, thinking){
-  const div = document.createElement('div');
-  div.className = `msg ${who}`;
-  if(thinking) div.style.opacity = '.6';
-  div.textContent = text;
-  el('chatLog').appendChild(div);
-  el('chatLog').scrollTop = el('chatLog').scrollHeight;
-}
-function handleStep(step){
-  if(step.done){
-    appendMsg('claude', step.reasoning || 'Creo que tengo algo para ti.');
-    el('chatChips').innerHTML = '';
-    el('chatInput').classList.add('hidden');
-    el('chatSend').classList.add('hidden');
-    fetchAndRenderRecommendation(step.tmdb_params || {});
-    return;
-  }
-  appendMsg('claude', step.question);
-  el('chatChips').innerHTML = (step.suggested_chips||[]).map(c => `<button class="chip">${c}</button>`).join('');
-  document.querySelectorAll('#chatChips .chip').forEach(chip => {
-    chip.addEventListener('click', () => sendChatAnswer(chip.textContent));
-  });
-}
-async function sendChatAnswer(answer){
-  if(!answer) return;
-  appendMsg('user', answer);
-  el('chatInput').value = '';
-  el('chatChips').innerHTML = '';
-  el('chatSend').disabled = true;
-  chatHistory.push({ a: answer });
-  chatRound++;
-  appendMsg('claude', 'Pensando...', true);
   try{
-    const step = await callInterviewer();
-    el('chatLog').lastChild.remove();
-    handleStep(step);
-  }catch(e){
-    el('chatLog').lastChild.remove();
-    appendMsg('claude', 'Se me ha cruzado un cable buscando. ¿Lo intentamos otra vez?');
-    console.error(e);
-  }finally{
-    el('chatSend').disabled = false;
-  }
-}
-async function callInterviewer(){
-  const forceFinish = chatRound >= MAX_ROUNDS;
-  const historyText = chatHistory.map((h,i) => `Respuesta ${i+1}: ${h.a}`).join('\n') || '(aún no ha respondido nada)';
-  const system = `Eres un entrevistador breve que ayuda a alguien a decidir qué película ver hoy (por ahora solo películas, no series).
-Conoces sus gustos reales:
-${buildProfileSummary()}
+    const genreIds = new Set();
+    selectedMoods.forEach(m => (MOOD_GENRES[m]||[]).forEach(g=>genreIds.add(g)));
 
-Reglas:
-- Puedes hacer como máximo ${MAX_ROUNDS} preguntas antes de decidir, y ya llevas ${chatRound}.
-- ${forceFinish ? 'Ya no puedes preguntar más: debes terminar ahora (done:true).' : 'Si ya tienes suficiente información, puedes terminar antes de llegar al máximo.'}
-- Cada pregunta debe aportar algo nuevo, nunca repitas una dimensión ya cubierta.
-- Ofrece 3-4 "suggested_chips" cortos (2-4 palabras), pero el usuario también puede escribir lo que quiera.
-- Al terminar, traduce todo a parámetros para /discover/movie de TMDB. IDs de género válidos: ${GENRE_TABLE}.
-- Responde SIEMPRE y ÚNICAMENTE con JSON válido, sin texto fuera del JSON, sin backticks:
-  {"done": false, "question": "...", "suggested_chips": ["...", "..."]}
-  o al terminar:
-  {"done": true, "reasoning": "una frase breve y cercana en español", "tmdb_params": {"genre_ids": [num,...], "keyword": "texto o null", "year_from": num|null, "year_to": num|null}}`;
-
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 700,
-      system,
-      messages: [{ role:'user', content: `Conversación hasta ahora:\n${historyText}\n\nResponde con el JSON del siguiente paso.` }]
-    })
-  });
-  const data = await response.json();
-  const text = (data.content || []).map(b => b.text || '').join('').replace(/```json|```/g,'').trim();
-  return JSON.parse(text);
-}
-
-async function fetchAndRenderRecommendation(tmdbParams){
-  try{
-    const params = new URLSearchParams({ api_key: tmdbKey, language:'es-ES', sort_by:'popularity.desc', 'vote_count.gte':'150', include_adult:'false' });
-    if(tmdbParams.genre_ids && tmdbParams.genre_ids.length) params.set('with_genres', tmdbParams.genre_ids.join('|'));
-    if(tmdbParams.year_from) params.set('primary_release_date.gte', `${tmdbParams.year_from}-01-01`);
-    if(tmdbParams.year_to) params.set('primary_release_date.lte', `${tmdbParams.year_to}-12-31`);
-    if(tmdbParams.keyword){
-      const kwRes = await fetch(`${TMDB_BASE}/search/keyword?api_key=${tmdbKey}&query=${encodeURIComponent(tmdbParams.keyword)}`).then(r=>r.json());
+    const params = new URLSearchParams({ api_key: tmdbKey, language:'es-ES', sort_by:'vote_average.desc', 'vote_count.gte':'150', include_adult:'false' });
+    if(genreIds.size) params.set('with_genres', Array.from(genreIds).join('|'));
+    if(selectedEra && ERA_RANGES[selectedEra]){
+      params.set('primary_release_date.gte', ERA_RANGES[selectedEra][0]);
+      params.set('primary_release_date.lte', ERA_RANGES[selectedEra][1]);
+    }
+    const keyword = el('keywordInput').value.trim();
+    if(keyword){
+      const kwRes = await fetch(`${TMDB_BASE}/search/keyword?api_key=${tmdbKey}&query=${encodeURIComponent(keyword)}`).then(r=>r.json());
       if(kwRes.results && kwRes.results.length) params.set('with_keywords', kwRes.results[0].id);
     }
     let results = [];
@@ -544,17 +481,17 @@ async function fetchAndRenderRecommendation(tmdbParams){
     }
     const candidates = results.map(r=>normalizeItem(r,'movie')).filter(item => !seenKeys.has(itemKey(item)));
     if(!candidates.length){
-      showToast('No encontré nada nuevo con esos filtros');
-      el('chatRestart').classList.remove('hidden');
+      showToast('No encontré nada nuevo con esos filtros, prueba a quitar alguno');
       return;
     }
-    const pick = candidates[Math.floor(Math.random()*Math.min(6, candidates.length))];
+    const pick = candidates[Math.floor(Math.random()*Math.min(8, candidates.length))];
     renderRecommendation(pick);
-    el('chatRestart').classList.remove('hidden');
   }catch(e){
     console.error(e);
-    showToast('Fallo buscando la recomendación en TMDB');
-    el('chatRestart').classList.remove('hidden');
+    showToast('Algo falló buscando la recomendación');
+  }finally{
+    el('findRec').disabled = false;
+    el('findRec').textContent = 'Buscar recomendación';
   }
 }
 function renderRecommendation(item){
@@ -591,6 +528,67 @@ function setupWatchlistTab(){
     node.addEventListener('click', () => {
       const entry = list[parseInt(node.dataset.idx,10)];
       openDetail({ id:entry.id, media_type:entry.media_type||'movie', title:entry.title, year:entry.year, poster_path:entry.poster_path });
+    });
+  });
+}
+
+// ---------- PERFIL (al estilo Lovable, con tus datos reales) ----------
+function renderProfile(){
+  const seen = allSwipeEntries.filter(e => ['like','dislike','seen_neutral'].includes(e.action));
+  const pending = allSwipeEntries.filter(e => e.action === 'interested');
+  const rated = allSwipeEntries.filter(e => e.action === 'like' || e.action === 'dislike');
+
+  // géneros favoritos: a partir de lo que le ha gustado
+  const liked = allSwipeEntries.filter(e => e.action === 'like');
+  const genreCount = {};
+  liked.forEach(e => {
+    const map = GENRE_MAP[e.media_type] || GENRE_MAP.movie;
+    (e.genre_ids||[]).forEach(id => {
+      const name = map[id];
+      if(name) genreCount[name] = (genreCount[name]||0) + 1;
+    });
+  });
+  const topGenres = Object.entries(genreCount).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  const maxCount = topGenres.length ? topGenres[0][1] : 1;
+
+  const genreBarsHtml = topGenres.length ? topGenres.map(([name,count]) => `
+    <div class="genre-bar-row">
+      <div class="genre-bar-label"><span>${name}</span><span>${Math.round(count/liked.length*100)}%</span></div>
+      <div class="genre-bar-track"><div class="genre-bar-fill" style="width:${Math.round(count/maxCount*100)}%"></div></div>
+    </div>`).join('') : `<p style="font-size:13px; color:var(--ink-soft);">Aún no hay suficientes "me gusta" con datos de género — sigue valorando en Descubrir.</p>`;
+
+  const recent = seen.slice().sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,8);
+  const carteleraHtml = recent.length ? recent.map(e => `
+    <div class="cartelera-item">
+      <div class="poster" data-id="${e.id||''}" data-mt="${e.media_type||'movie'}" data-title="${e.title}" data-year="${e.year}" style="background-image:url('${e.poster_path ? IMG_BASE+e.poster_path : ''}')"></div>
+      <div class="cap">${e.title} (${e.year||'—'})</div>
+    </div>`).join('') : `<p style="font-size:13px; color:var(--ink-soft);">Nada por aquí todavía.</p>`;
+
+  el('profileBody').innerHTML = `
+    <div class="profile-header">
+      <div class="profile-avatar">P</div>
+      <div><h2>Tu paladar cinéfilo</h2></div>
+    </div>
+    <p class="profile-tagline">Butaca fija en lo que te ha ido gustando en Poloboxd.</p>
+
+    <div class="profile-stats">
+      <div class="profile-stat"><div class="num">${seen.length}</div><div class="label">Vistas</div></div>
+      <div class="profile-stat"><div class="num">${pending.length}</div><div class="label">Pendientes</div></div>
+      <div class="profile-stat"><div class="num">${rated.length}</div><div class="label">Valoradas</div></div>
+    </div>
+
+    <div class="section-label">Géneros favoritos</div>
+    ${genreBarsHtml}
+
+    <div class="section-label" style="margin-top:22px;">Últimas de tu cartelera</div>
+    <div class="cartelera-row">${carteleraHtml}</div>
+
+    <a class="ghost-btn profile-lb-link" href="https://letterboxd.com/celiapolocas/" target="_blank" rel="noopener">Ver historial completo en Letterboxd ↗</a>
+  `;
+
+  el('profileBody').querySelectorAll('.cartelera-item .poster').forEach(node => {
+    node.addEventListener('click', () => {
+      openDetail({ id:node.dataset.id, media_type:node.dataset.mt, title:node.dataset.title, year:node.dataset.year, poster_path:'' });
     });
   });
 }
