@@ -25,72 +25,75 @@
 <div id="app" class="hidden">
   <header>
     <div class="logo">poloboxd</div>
-    <button id="importBtn" class="ghost-btn hidden">importar Letterboxd</button>
+    <div class="header-actions">
+      <button id="importBtn" class="ghost-btn hidden">importar Letterboxd</button>
+      <a id="letterboxdLink" class="ghost-btn" href="https://letterboxd.com/celiapolocas/" target="_blank" rel="noopener">Letterboxd ↗</a>
+    </div>
   </header>
 
   <nav id="tabs">
     <button class="tab-btn active" data-tab="descubrir">Descubrir</button>
     <button class="tab-btn" data-tab="hoy">Hoy</button>
     <button class="tab-btn" data-tab="pendientes">Pendientes</button>
-    <button class="tab-btn" data-tab="perfil">Perfil</button>
   </nav>
+
+  <div class="type-filter" id="typeFilterDescubrir">
+    <button class="type-chip active" data-type="all">Todo</button>
+    <button class="type-chip" data-type="movie">Películas</button>
+    <button class="type-chip" data-type="tv">Series</button>
+  </div>
 
   <!-- DESCUBRIR -->
   <main id="tab-descubrir" class="tab-panel active">
     <div class="stack" id="stack"></div>
-    <div class="actions">
-      <button class="act act-dislike" id="btnDislike" title="Vista, no me gustó">✕</button>
-      <button class="act act-skip" id="btnSkip" title="No la he visto, paso">…</button>
-      <button class="act act-interested" id="btnInterested" title="No la he visto, me interesa">＋</button>
-      <button class="act act-like" id="btnLike" title="Vista, me gustó">♥</button>
+
+    <div class="actions-v2" id="actionsMain">
+      <button class="act-wide act-seen" id="btnSeen">He visto ésta</button>
+      <button class="act-wide act-pending" id="btnPending">＋ Pendientes</button>
+      <button class="act-wide act-notint" id="btnNotInterested">No me interesa</button>
+    </div>
+
+    <div class="rating-row hidden" id="ratingRow">
+      <button class="rate-btn rate-awful" data-rating="1"><span class="rate-icon">⊘</span>Awful</button>
+      <button class="rate-btn rate-meh" data-rating="2"><span class="rate-icon">👎</span>Meh</button>
+      <button class="rate-btn rate-good" data-rating="3"><span class="rate-icon">👍</span>Good</button>
+      <button class="rate-btn rate-amazing" data-rating="4"><span class="rate-icon">★</span>Amazing</button>
+      <button class="rate-cancel" id="ratingCancel">Cancelar</button>
     </div>
   </main>
 
-  <!-- HOY: recomendación por mood -->
+  <!-- HOY: entrevistador conversacional -->
   <main id="tab-hoy" class="tab-panel">
-    <div id="moodFlow">
-      <h2>¿Qué te apetece hoy?</h2>
-      <p class="lede">Elige lo que encaje, tantas como quieras.</p>
-
-      <div class="chip-group" id="moodChips">
-        <button class="chip" data-mood="ligera">Ligera</button>
-        <button class="chip" data-mood="intensa">Intensa</button>
-        <button class="chip" data-mood="reflexiva">Reflexiva</button>
-        <button class="chip" data-mood="tension">Con tensión</button>
-        <button class="chip" data-mood="romantica">Romántica</button>
-        <button class="chip" data-mood="nostalgica">Nostálgica</button>
-      </div>
-
-      <label class="field-label">Época</label>
-      <div class="chip-group" id="eraChips">
-        <button class="chip" data-era="reciente">Reciente</button>
-        <button class="chip" data-era="2010s">2010s</button>
-        <button class="chip" data-era="2000s">2000s</button>
-        <button class="chip" data-era="90s">90s</button>
-        <button class="chip" data-era="clasica">Clásica</button>
-      </div>
-
-      <label class="field-label">Algo específico <span class="hint">(opcional: "sobre un juicio", "viajes en el tiempo"...)</span></label>
-      <input id="keywordInput" type="text" placeholder="Ej: un juicio, una boda que sale mal...">
-
-      <button id="findRec">Buscar recomendación</button>
+    <div id="chatFlow">
+      <div id="chatLog"></div>
+      <div class="chip-group" id="chatChips"></div>
+      <input id="chatInput" type="text" placeholder="Responde o matiza con tus palabras...">
+      <button id="chatSend">Enviar</button>
     </div>
-
     <div id="recResult" class="hidden"></div>
+    <button id="chatRestart" class="ghost-btn hidden" style="margin:14px auto 24px; display:block;">empezar de nuevo</button>
   </main>
 
   <!-- PENDIENTES -->
   <main id="tab-pendientes" class="tab-panel">
+    <div class="type-filter" id="typeFilterPendientes">
+      <button class="type-chip active" data-type="all">Todo</button>
+      <button class="type-chip" data-type="movie">Películas</button>
+      <button class="type-chip" data-type="tv">Series</button>
+    </div>
     <div id="watchlistGrid" class="grid"></div>
-  </main>
-
-  <!-- PERFIL -->
-  <main id="tab-perfil" class="tab-panel">
-    <div id="profileBody"></div>
   </main>
 </div>
 
 <div class="toast" id="toast"></div>
+
+<!-- MODAL DE DETALLE -->
+<div id="detailModal" class="modal hidden">
+  <div class="modal-card">
+    <button class="modal-close" id="modalClose">✕</button>
+    <div id="modalBody"><div class="empty"><p>Cargando...</p></div></div>
+  </div>
+</div>
 
 <script src="config.js"></script>
 <script src="app.js"></script>
