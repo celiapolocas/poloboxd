@@ -20,59 +20,79 @@ const ERA_RANGES = {
 
 let tmdbKey = null;
 let omdbKey = null;
+let backendUrl = null;
 let queue = [];
 let currentIndex = 0;
 let seenTitles = new Set();     // "title|year" ya valoradas
+let allSwipeEntries = [];
 let selectedMoods = new Set();
 let selectedEra = null;
 
 const el = id => document.getElementById(id);
 
+// ---------- BACKEND (Google Apps Script + Sheet) ----------
+const Backend = {
+  async getSwipes(){
+    const r = await fetch(`${backendUrl}?action=getSwipes`);
+    return r.json();
+  },
+  async getWatchlist(){
+    const r = await fetch(`${backendUrl}?action=getWatchlist`);
+    return r.json();
+  },
+  async saveSwipe(entry){
+    return fetch(backendUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ type:'swipe', entry })
+    });
+  },
+  async importSwipes(entries){
+    return fetch(backendUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ type:'importSwipes', entries })
+    });
+  },
+  async setWatchlist(items){
+    return fetch(backendUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ type:'setWatchlist', items })
+    });
+  }
+};
+
 // ---------- INIT ----------
 async function init(){
-  try{
-    const t = await window.storage.get('tmdb-key', false);
-    const o = await window.storage.get('omdb-key', false).catch(()=>null);
-    if(t && t.value){
-      tmdbKey = t.value;
-      omdbKey = o ? o.value : null;
-      await startApp();
-      return;
-    }
-  }catch(e){}
-  el('setup').classList.remove('hidden');
+  tmdbKey = CONFIG.TMDB_KEY;
+  omdbKey = CONFIG.OMDB_KEY || null;
+  backendUrl = CONFIG.BACKEND_URL;
+
+  if(!tmdbKey){
+    return showSetupError('Falta CONFIG.TMDB_KEY en config.js');
+  }
+  if(!backendUrl){
+    return showSetupError('Falta CONFIG.BACKEND_URL en config.js (la URL /exec de tu Apps Script)');
+  }
+  await startApp();
 }
 
-el('saveKeys').addEventListener('click', async () => {
-  const val = el('tmdbKeyInput').value.trim();
-  const omdbVal = el('omdbKeyInput').value.trim();
-  if(!val){ el('setupError').textContent = 'Necesitas al menos la key de TMDB.'; return; }
-  el('saveKeys').disabled = true; el('saveKeys').textContent = 'Comprobando...';
-  try{
-    const test = await fetch(`${TMDB_BASE}/configuration?api_key=${val}`);
-    if(!test.ok) throw new Error('bad key');
-    tmdbKey = val;
-    omdbKey = omdbVal || null;
-    await window.storage.set('tmdb-key', val, false);
-    if(omdbKey) await window.storage.set('omdb-key', omdbKey, false);
-    el('setup').classList.add('hidden');
-    await startApp();
-  }catch(e){
-    el('setupError').textContent = 'Esa key de TMDB no funcionó, revísala.';
-    el('saveKeys').disabled = false; el('saveKeys').textContent = 'Entrar en sala';
-  }
-});
+function showSetupError(msg){
+  el('setupMsg').textContent = msg;
+  el('setup').classList.remove('hidden');
+}
 
 async function startApp(){
   el('app').classList.remove('hidden');
   setupTabs();
   await loadSeenTitles();
-  await maybeOfferImport();
+  maybeOfferImport();
   await loadDiscoverQueue();
   renderCard();
   setupMoodFlow();
   setupWatchlistTab();
-  setupProfileTab();
+  renderProfile();
 }
 
 // ---------- TABS ----------
@@ -83,28 +103,28 @@ function setupTabs(){
       document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
       btn.classList.add('active');
       el('tab-' + btn.dataset.tab).classList.add('active');
+      if(btn.dataset.tab === 'perfil') renderProfile();
     });
   });
 }
 
-// ---------- IMPORT LETTERBOXD SEED ----------
+// ---------- CARGA DESDE EL SHEET ----------
 async function loadSeenTitles(){
-  const list = await window.storage.list('swipe:', false).catch(()=>({keys:[]}));
-  for(const k of (list?.keys || [])){
-    try{
-      const r = await window.storage.get(k, false);
-      const entry = JSON.parse(r.value);
+  try{
+    allSwipeEntries = await Backend.getSwipes();
+    allSwipeEntries.forEach(entry => {
       seenTitles.add(`${(entry.title||'').toLowerCase()}|${entry.year||''}`);
-    }catch(e){}
+    });
+  }catch(e){
+    console.error('No se pudo leer el Sheet', e);
+    showToast('No pude conectar con el Apps Script — revisa la URL');
   }
 }
 
-async function maybeOfferImport(){
-  const done = await window.storage.get('letterboxd-imported', false).catch(()=>null);
-  if(done && done.value === 'true'){
-    el('importBtn').classList.add('hidden');
-    return;
-  }
+// ---------- IMPORT LETTERBOXD SEED ----------
+function maybeOfferImport(){
+  const done = localStorage.getItem('poloboxd_letterboxd_imported');
+  if(done === 'true'){ el('importBtn').classList.add('hidden'); return; }
   el('importBtn').classList.remove('hidden');
   el('importBtn').textContent = 'importar Letterboxd';
   el('importBtn').addEventListener('click', runImport, { once:true });
@@ -115,6 +135,7 @@ async function runImport(){
   try{
     const res = await fetch('data/letterboxd-seed.json');
     const seed = await res.json();
+    const entries = [];
     let liked=0, disliked=0, neutral=0;
     for(const w of seed.watched){
       const key = `${w.title.toLowerCase()}|${w.year}`;
@@ -123,20 +144,23 @@ async function runImport(){
       if(w.rating >= 4){ action='like'; liked++; }
       else if(w.rating !== null && w.rating <= 2.5){ action='dislike'; disliked++; }
       else { action='seen_neutral'; neutral++; }
-      const entry = { title:w.title, year:w.year, action, source:'letterboxd', rating:w.rating, ts:Date.now() };
-      await window.storage.set(`swipe:lb-${btoa(unescape(encodeURIComponent(key))).slice(0,24)}`, JSON.stringify(entry), false);
+      const entry = { key, title:w.title, year:w.year, action, source:'letterboxd', rating:w.rating, ts:Date.now() };
+      entries.push(entry);
       seenTitles.add(key);
+      allSwipeEntries.push(entry);
     }
-    await window.storage.set('letterboxd-watchlist', JSON.stringify(seed.watchlist), false);
-    await window.storage.set('letterboxd-imported', 'true', false);
+    await Backend.importSwipes(entries);
+    await Backend.setWatchlist(seed.watchlist);
+    localStorage.setItem('poloboxd_letterboxd_imported', 'true');
     el('importBtn').classList.add('hidden');
     showToast(`Importado: ${liked} te gustaron, ${disliked} no, ${neutral} neutras`);
     await loadDiscoverQueue();
     renderCard();
+    setupWatchlistTab();
   }catch(e){
     console.error(e);
     el('importBtn').textContent = 'importar Letterboxd';
-    showToast('No se pudo importar, revisa que data/letterboxd-seed.json esté junto al index.html');
+    showToast('No se pudo importar — revisa data/letterboxd-seed.json y la URL del backend');
   }
 }
 
@@ -188,10 +212,10 @@ function renderCard(){
 }
 
 function attachDrag(card, movie){
-  let startX=0, startY=0, dx=0, dragging=false;
+  let startX=0, dx=0, dragging=false;
   const badgeLike = card.querySelector('#badgeLike');
   const badgeDislike = card.querySelector('#badgeDislike');
-  const onStart = (x,y) => { dragging=true; startX=x; startY=y; };
+  const onStart = (x) => { dragging=true; startX=x; };
   const onMove = (x) => {
     if(!dragging) return;
     dx = x-startX;
@@ -222,9 +246,11 @@ async function resolveCard(action, movie, card){
   }
   if(movie){
     const year = movie.release_date ? movie.release_date.slice(0,4) : '';
-    const entry = { id:movie.id, title:movie.title, year, action, genre_ids:movie.genre_ids||[], source:'app', ts:Date.now() };
-    await window.storage.set(`swipe:${movie.id}`, JSON.stringify(entry), false);
-    seenTitles.add(`${movie.title.toLowerCase()}|${year}`);
+    const key = `${movie.title.toLowerCase()}|${year}`;
+    const entry = { key, id:movie.id, title:movie.title, year, action, genre_ids:movie.genre_ids||[], source:'app', ts:Date.now() };
+    allSwipeEntries.push(entry);
+    seenTitles.add(key);
+    Backend.saveSwipe(entry).catch(()=>showToast('No se pudo guardar en el Sheet'));
   }
   currentIndex++;
   setTimeout(renderCard, 200);
@@ -346,18 +372,23 @@ async function renderRecommendation(movie){
 
 // ---------- PENDIENTES ----------
 async function setupWatchlistTab(){
-  const stored = await window.storage.get('letterboxd-watchlist', false).catch(()=>null);
   const grid = el('watchlistGrid');
-  if(!stored){
+  let items;
+  try{
+    items = await Backend.getWatchlist();
+  }catch(e){
+    grid.innerHTML = `<div class="empty"><h2>Sin conexión</h2><p>No pude leer la watchlist del Sheet.</p></div>`;
+    return;
+  }
+  if(!items || !items.length){
     grid.innerHTML = `<div class="empty"><h2>Sin pendientes aún</h2><p>Importa tu Letterboxd desde el botón de arriba para traer tu watchlist.</p></div>`;
     return;
   }
-  const items = JSON.parse(stored.value).slice(0, 30);
+  items = items.slice(0, 30);
   grid.innerHTML = items.map(i => `
     <div class="grid-item" data-title="${i.title}" data-year="${i.year}">
       <div class="gi-title">${i.title} (${i.year})</div>
     </div>`).join('');
-  // enriquecer con pósters de TMDB, sin bloquear el render inicial
   items.forEach(async (i, idx) => {
     try{
       const r = await fetch(`${TMDB_BASE}/search/movie?api_key=${tmdbKey}&language=es-ES&query=${encodeURIComponent(i.title)}&year=${i.year}`).then(r=>r.json());
@@ -371,23 +402,15 @@ async function setupWatchlistTab(){
 }
 
 // ---------- PERFIL ----------
-async function setupProfileTab(){
-  const list = await window.storage.list('swipe:', false).catch(()=>({keys:[]}));
-  const entries = [];
-  for(const k of (list?.keys || [])){
-    try{
-      const r = await window.storage.get(k, false);
-      entries.push(JSON.parse(r.value));
-    }catch(e){}
-  }
-  const count = a => entries.filter(e=>e.action===a).length;
+function renderProfile(){
+  const count = a => allSwipeEntries.filter(e=>e.action===a).length;
   el('profileBody').innerHTML = `
     <div class="row"><span>Vistas y te gustaron</span><strong>${count('like')}</strong></div>
     <div class="row"><span>Vistas y no te gustaron</span><strong>${count('dislike')}</strong></div>
     <div class="row"><span>Vistas, sin decidir</span><strong>${count('seen_neutral')}</strong></div>
     <div class="row"><span>Te interesan (sin ver)</span><strong>${count('interested')}</strong></div>
     <div class="row"><span>Pasaste de largo</span><strong>${count('skip')}</strong></div>
-    <div class="row"><span>Total valoradas</span><strong>${entries.length}</strong></div>
+    <div class="row"><span>Total valoradas</span><strong>${allSwipeEntries.length}</strong></div>
   `;
 }
 

@@ -11,21 +11,12 @@
 </head>
 <body>
 
-<!-- Pantalla de configuración: API keys -->
-<section id="setup">
+<!-- Aviso si falta configurar el backend en config.js -->
+<section id="setup" class="hidden">
   <div class="setup-card">
     <div class="film-strip top"></div>
     <h1>poloboxd</h1>
-    <p class="lede">Dos claves gratuitas antes de entrar en sala.</p>
-
-    <label>TMDB API Key <span class="hint">(themoviedb.org → ajustes → API)</span></label>
-    <input id="tmdbKeyInput" type="text" placeholder="Tu API key v3 de TMDB">
-
-    <label>OMDb API Key <span class="hint">(omdbapi.com/apikey — opcional, para nota IMDb/RT)</span></label>
-    <input id="omdbKeyInput" type="text" placeholder="Tu API key de OMDb (opcional)">
-
-    <button id="saveKeys">Entrar en sala</button>
-    <p id="setupError" class="error"></p>
+    <p class="lede" id="setupMsg">Falta configurar algo en config.js.</p>
     <div class="film-strip bottom"></div>
   </div>
 </section>
@@ -101,6 +92,7 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
