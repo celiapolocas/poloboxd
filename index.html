@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Poloboxd</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Pantalla de configuración: API keys -->
+<section id="setup">
+  <div class="setup-card">
+    <div class="film-strip top"></div>
+    <h1>poloboxd</h1>
+    <p class="lede">Dos claves gratuitas antes de entrar en sala.</p>
+
+    <label>TMDB API Key <span class="hint">(themoviedb.org → ajustes → API)</span></label>
+    <input id="tmdbKeyInput" type="text" placeholder="Tu API key v3 de TMDB">
+
+    <label>OMDb API Key <span class="hint">(omdbapi.com/apikey — opcional, para nota IMDb/RT)</span></label>
+    <input id="omdbKeyInput" type="text" placeholder="Tu API key de OMDb (opcional)">
+
+    <button id="saveKeys">Entrar en sala</button>
+    <p id="setupError" class="error"></p>
+    <div class="film-strip bottom"></div>
+  </div>
+</section>
+
+<!-- App -->
+<div id="app" class="hidden">
+  <header>
+    <div class="logo">poloboxd</div>
+    <button id="importBtn" class="ghost-btn hidden">importar Letterboxd</button>
+  </header>
+
+  <nav id="tabs">
+    <button class="tab-btn active" data-tab="descubrir">Descubrir</button>
+    <button class="tab-btn" data-tab="hoy">Hoy</button>
+    <button class="tab-btn" data-tab="pendientes">Pendientes</button>
+    <button class="tab-btn" data-tab="perfil">Perfil</button>
+  </nav>
+
+  <!-- DESCUBRIR -->
+  <main id="tab-descubrir" class="tab-panel active">
+    <div class="stack" id="stack"></div>
+    <div class="actions">
+      <button class="act act-dislike" id="btnDislike" title="Vista, no me gustó">✕</button>
+      <button class="act act-skip" id="btnSkip" title="No la he visto, paso">…</button>
+      <button class="act act-interested" id="btnInterested" title="No la he visto, me interesa">＋</button>
+      <button class="act act-like" id="btnLike" title="Vista, me gustó">♥</button>
+    </div>
+  </main>
+
+  <!-- HOY: recomendación por mood -->
+  <main id="tab-hoy" class="tab-panel">
+    <div id="moodFlow">
+      <h2>¿Qué te apetece hoy?</h2>
+      <p class="lede">Elige lo que encaje, tantas como quieras.</p>
+
+      <div class="chip-group" id="moodChips">
+        <button class="chip" data-mood="ligera">Ligera</button>
+        <button class="chip" data-mood="intensa">Intensa</button>
+        <button class="chip" data-mood="reflexiva">Reflexiva</button>
+        <button class="chip" data-mood="tension">Con tensión</button>
+        <button class="chip" data-mood="romantica">Romántica</button>
+        <button class="chip" data-mood="nostalgica">Nostálgica</button>
+      </div>
+
+      <label class="field-label">Época</label>
+      <div class="chip-group" id="eraChips">
+        <button class="chip" data-era="reciente">Reciente</button>
+        <button class="chip" data-era="2010s">2010s</button>
+        <button class="chip" data-era="2000s">2000s</button>
+        <button class="chip" data-era="90s">90s</button>
+        <button class="chip" data-era="clasica">Clásica</button>
+      </div>
+
+      <label class="field-label">Algo específico <span class="hint">(opcional: "sobre un juicio", "viajes en el tiempo"...)</span></label>
+      <input id="keywordInput" type="text" placeholder="Ej: un juicio, una boda que sale mal...">
+
+      <button id="findRec">Buscar recomendación</button>
+    </div>
+
+    <div id="recResult" class="hidden"></div>
+  </main>
+
+  <!-- PENDIENTES -->
+  <main id="tab-pendientes" class="tab-panel">
+    <div id="watchlistGrid" class="grid"></div>
+  </main>
+
+  <!-- PERFIL -->
+  <main id="tab-perfil" class="tab-panel">
+    <div id="profileBody"></div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
